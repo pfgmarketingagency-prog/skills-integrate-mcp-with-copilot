@@ -85,7 +85,11 @@ def root():
 
 @app.get("/activities")
 def get_activities():
-    return activities
+    return {
+        name: {**{k: v for k, v in item.items() if k != "participants"},
+               "participant_count": len(item["participants"])}
+        for name, item in activities.items()
+    }
 
 
 @app.post("/activities/{activity_name}/signup")

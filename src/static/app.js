@@ -1,8 +1,11 @@
 document.addEventListener("DOMContentLoaded", () => {
   const activitiesList = document.getElementById("activities-list");
   const activitySelect = document.getElementById("activity");
+  const cancelActivitySelect = document.getElementById("cancel-activity");
   const signupForm = document.getElementById("signup-form");
+  const cancelForm = document.getElementById("cancel-form");
   const messageDiv = document.getElementById("message");
+  const cancelMessageDiv = document.getElementById("cancel-message");
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -19,22 +22,12 @@ document.addEventListener("DOMContentLoaded", () => {
         activityCard.className = "activity-card";
 
         const spotsLeft =
-          details.max_participants - details.participants.length;
+          details.max_participants - details.participant_count;
 
-        // Create participants HTML with delete icons instead of bullet points
-        const participantsHTML =
-          details.participants.length > 0
-            ? `<div class="participants-section">
-              <h5>Participants:</h5>
-              <ul class="participants-list">
-                ${details.participants
-                  .map(
-                    (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
-                  )
-                  .join("")}
-              </ul>
-            </div>`
+        // Show participant count without exposing email addresses
+        const participantInfo =
+          details.participant_count > 0
+            ? `<p><strong>Participants:</strong> ${details.participant_count} student(s) registered</p>`
             : `<p><em>No participants yet</em></p>`;
 
         activityCard.innerHTML = `
@@ -43,22 +36,23 @@ document.addEventListener("DOMContentLoaded", () => {
           <p><strong>Schedule:</strong> ${details.schedule}</p>
           <p><strong>Availability:</strong> ${spotsLeft} spots left</p>
           <div class="participants-container">
-            ${participantsHTML}
+            ${participantInfo}
           </div>
         `;
 
         activitiesList.appendChild(activityCard);
 
-        // Add option to select dropdown
-        const option = document.createElement("option");
-        option.value = name;
-        option.textContent = name;
-        activitySelect.appendChild(option);
-      });
+        // Add option to signup dropdown
+        const signupOption = document.createElement("option");
+        signupOption.value = name;
+        signupOption.textContent = name;
+        activitySelect.appendChild(signupOption);
 
-      // Add event listeners to delete buttons
-      document.querySelectorAll(".delete-btn").forEach((button) => {
-        button.addEventListener("click", handleUnregister);
+        // Add option to cancel dropdown
+        const cancelOption = document.createElement("option");
+        cancelOption.value = name;
+        cancelOption.textContent = name;
+        cancelActivitySelect.appendChild(cancelOption);
       });
     } catch (error) {
       activitiesList.innerHTML =
@@ -67,11 +61,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Handle unregister functionality
-  async function handleUnregister(event) {
-    const button = event.target;
-    const activity = button.getAttribute("data-activity");
-    const email = button.getAttribute("data-email");
+  // Handle cancellation functionality
+  async function handleCancel(event) {
+    event.preventDefault();
+
+    const email = document.getElementById("cancel-email").value;
+    const activity = document.getElementById("cancel-activity").value;
+
+    if (!email || !activity) {
+      cancelMessageDiv.textContent = "Please fill in all fields";
+      cancelMessageDiv.className = "error";
+      cancelMessageDiv.classList.remove("hidden");
+      return;
+    }
 
     try {
       const response = await fetch(
@@ -86,31 +88,39 @@ document.addEventListener("DOMContentLoaded", () => {
       const result = await response.json();
 
       if (response.ok) {
-        messageDiv.textContent = result.message;
-        messageDiv.className = "success";
+        cancelMessageDiv.textContent = `Successfully cancelled your registration for ${activity}`;
+        cancelMessageDiv.className = "success";
+        cancelForm.reset();
 
-        // Refresh activities list to show updated participants
+        // Refresh activities list to show updated availability
         fetchActivities();
       } else {
-        messageDiv.textContent = result.detail || "An error occurred";
-        messageDiv.className = "error";
+        // Handle specific error cases
+        if (response.status === 404) {
+          cancelMessageDiv.textContent = "Activity not found";
+        } else if (response.status === 400) {
+          cancelMessageDiv.textContent = "You are not registered for this activity";
+        } else {
+          cancelMessageDiv.textContent = result.detail || "An error occurred";
+        }
+        cancelMessageDiv.className = "error";
       }
 
-      messageDiv.classList.remove("hidden");
+      cancelMessageDiv.classList.remove("hidden");
 
       // Hide message after 5 seconds
       setTimeout(() => {
-        messageDiv.classList.add("hidden");
+        cancelMessageDiv.classList.add("hidden");
       }, 5000);
     } catch (error) {
-      messageDiv.textContent = "Failed to unregister. Please try again.";
-      messageDiv.className = "error";
-      messageDiv.classList.remove("hidden");
-      console.error("Error unregistering:", error);
+      cancelMessageDiv.textContent = "Failed to cancel registration. Please try again.";
+      cancelMessageDiv.className = "error";
+      cancelMessageDiv.classList.remove("hidden");
+      console.error("Error cancelling registration:", error);
     }
   }
 
-  // Handle form submission
+  // Handle form submission for signup
   signupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -130,14 +140,21 @@ document.addEventListener("DOMContentLoaded", () => {
       const result = await response.json();
 
       if (response.ok) {
-        messageDiv.textContent = result.message;
+        messageDiv.textContent = `Successfully signed up for ${activity}`;
         messageDiv.className = "success";
         signupForm.reset();
 
-        // Refresh activities list to show updated participants
+        // Refresh activities list to show updated participants and availability
         fetchActivities();
       } else {
-        messageDiv.textContent = result.detail || "An error occurred";
+        // Handle specific error cases
+        if (response.status === 404) {
+          messageDiv.textContent = "Activity not found";
+        } else if (response.status === 400) {
+          messageDiv.textContent = "You are already signed up for this activity";
+        } else {
+          messageDiv.textContent = result.detail || "An error occurred";
+        }
         messageDiv.className = "error";
       }
 
@@ -154,6 +171,9 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error("Error signing up:", error);
     }
   });
+
+  // Handle form submission for cancellation
+  cancelForm.addEventListener("submit", handleCancel);
 
   // Initialize app
   fetchActivities();
